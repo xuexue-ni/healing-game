@@ -914,6 +914,7 @@ function rainStart(){
 }
 function rainPlay(){
  const c=ac();if(!c||c.state!=='running'||!rainWant)return;
+ bgmPlay();
  if(rainNode){rainRamp(rainLevel,1.5);return}
  rainLoad().then(buf=>{
   if(!buf||!rainWant||rainNode)return;
@@ -926,9 +927,27 @@ function rainPlay(){
   }catch(e){}
  });
 }
+/* 雨夜開場 BGM（2026-12-03 程式合成，32 秒循環）：跟雨聲一起開始、一起淡出 */
+const BGM_VOL=.3;
+let bgmLoading=null,bgmNode=null,bgmGain=null;
+function bgmPlay(){
+ const c=ac();if(!c||c.state!=='running'||bgmNode)return;
+ if(!bgmLoading)bgmLoading=fetch('assets/sound/bgm-opening.mp3').then(r=>r.arrayBuffer()).then(b=>new Promise((ok,no)=>c.decodeAudioData(b,ok,no))).catch(()=>null);
+ bgmLoading.then(buf=>{
+  if(!buf||!rainWant||bgmNode)return;
+  try{bgmGain=c.createGain();bgmGain.gain.value=0;bgmNode=c.createBufferSource();bgmNode.buffer=buf;bgmNode.loop=true;
+   bgmNode.connect(bgmGain);bgmGain.connect(c.destination);bgmNode.start();
+   const t=c.currentTime;bgmGain.gain.setValueAtTime(0,t);bgmGain.gain.linearRampToValueAtTime(BGM_VOL,t+4)}catch(e){}
+ });
+}
+function bgmEnd(ms){
+ if(!bgmNode||!actx)return;const d=ms||1000,n=bgmNode,g=bgmGain;bgmNode=null;
+ try{const t=actx.currentTime;g.gain.cancelScheduledValues(t);g.gain.setValueAtTime(g.gain.value,t);g.gain.linearRampToValueAtTime(0,t+d/1000)}catch(e){}
+ setTimeout(()=>{try{n.stop();n.disconnect()}catch(e){}},d+150);
+}
 /* 雨聲淡出後停掉；ms＝淡出要花多久（預設約 1 秒） */
 function rainEnd(ms){
- rainWant=false;if(!rainNode)return;
+ rainWant=false;bgmEnd(ms);if(!rainNode)return;
  const d=ms||1000,n=rainNode;rainRamp(0,d/1000);rainNode=null;
  setTimeout(()=>{try{n.stop();n.disconnect()}catch(e){}},d+150);
 }
