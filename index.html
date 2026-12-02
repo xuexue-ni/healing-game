@@ -892,9 +892,20 @@ const opClear=()=>{opTs.forEach(clearTimeout);opTs=[];cancelAnimationFrame(rubRA
 let rainRAF=0;
 /* 雨聲：用網頁音訊播放（手機上 Audio 的音量改不動，才會一直很大聲、也停不掉）。
    30 秒無縫循環 → 濾波（轉悶用）→ 音量 → 喇叭。手機要第一次觸碰後才能出聲。 */
-/* 雨聲音量（2026-12-03 降到前一版的 30%）：一般／路燈下轉悶 */
-const RAIN_VOL=.16,RAIN_MUFFLED=.1;
+/* 雨聲音量（2026-12-03）：手機以前其實一直是最大聲（1），照「降到 30%」設成 .3；路燈下轉悶 */
+const RAIN_VOL=.3,RAIN_MUFFLED=.2;
 let actx=null;
+/* iPhone 開著靜音開關時，網頁音訊會被靜音；設成「播放媒體」或播一段無聲音檔，讓雨聲照樣出來 */
+let silentEl=null;
+function mediaSession(){
+ try{if(navigator.audioSession){navigator.audioSession.type='playback';return}}catch(e){}
+ if(silentEl)return;
+ try{const n=800,b=new Uint8Array(44+n),v=new DataView(b.buffer),t=(o,x)=>[...x].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  t(0,'RIFF');v.setUint32(4,36+n,true);t(8,'WAVE');t(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);t(36,'data');v.setUint32(40,n,true);b.fill(128,44);
+  silentEl=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));silentEl.loop=true;silentEl.setAttribute('playsinline','');silentEl.play().catch(()=>{silentEl=null});
+ }catch(e){}
+}
 function ac(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;actx=new A()}if(actx.state==='suspended')actx.resume().catch(()=>{});return actx}catch(e){return null}}
 let rainBuf=null,rainLoading=null,rainNode=null,rainGain=null,rainLP=null,rainWant=false;
 function rainLoad(){
@@ -914,7 +925,7 @@ function rainStart(){
 }
 function rainPlay(){
  const c=ac();if(!c||c.state!=='running'||!rainWant)return;
- bgmPlay();
+ mediaSession();bgmPlay();
  if(rainNode){rainRamp(rainLevel,1.5);return}
  rainLoad().then(buf=>{
   if(!buf||!rainWant||rainNode)return;
@@ -928,7 +939,7 @@ function rainPlay(){
  });
 }
 /* 雨夜開場 BGM（2026-12-03 程式合成，32 秒循環）：跟雨聲一起開始、一起淡出 */
-const BGM_VOL=.3;
+const BGM_VOL=.4;
 let bgmLoading=null,bgmNode=null,bgmGain=null;
 function bgmPlay(){
  const c=ac();if(!c||c.state!=='running'||bgmNode)return;
@@ -964,7 +975,7 @@ function soundHint(){
  sndHintEl=document.createElement('div');sndHintEl.className='w-snd';sndHintEl.textContent='🔊 輕觸畫面，開啟音效';
  wel.appendChild(sndHintEl);requestAnimationFrame(()=>sndHintEl&&sndHintEl.classList.add('on'));
  const go=()=>{document.removeEventListener('pointerdown',go,true);document.removeEventListener('keydown',go,true);
-  const c=ac();if(c&&c.resume)c.resume().then(rainPlay,()=>{});rainPlay();
+  mediaSession();const c=ac();if(c&&c.resume)c.resume().then(rainPlay,()=>{});rainPlay();
   const el=sndHintEl;if(el){el.classList.remove('on');setTimeout(()=>el.remove(),900)}};
  document.addEventListener('pointerdown',go,true);document.addEventListener('keydown',go,true);
 }
