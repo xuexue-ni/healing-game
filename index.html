@@ -115,6 +115,8 @@ h2{font-size:15px;font-weight:400;color:var(--sub);margin:28px 0 6px}
 @keyframes drift{from{transform:translateX(-26px)}to{transform:translateX(26px)}}
 .op-rain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #wTxt{position:absolute;transform:translateX(-50%);width:max-content;max-width:86vw;text-align:center;font-size:20px;letter-spacing:.14em;line-height:1.7;color:rgba(255,246,222,.96);text-shadow:0 0 18px rgba(var(--gl),.65);opacity:0;animation:fin 2.4s 3s forwards;pointer-events:none}
+.w-snd{position:absolute;left:50%;top:calc(22px + env(safe-area-inset-top,0));transform:translateX(-50%);z-index:30;padding:8px 16px;border-radius:999px;background:rgba(20,24,36,.55);color:rgba(255,255,255,.85);font-size:13px;letter-spacing:.12em;white-space:nowrap;opacity:0;transition:opacity .8s ease;pointer-events:none}
+.w-snd.on{opacity:1}
 #wTap{position:absolute;left:0;right:0;bottom:calc(36px + env(safe-area-inset-bottom,0));text-align:center;font-size:13px;letter-spacing:.2em;color:rgba(255,255,255,.55);opacity:0;animation:fin 2s 6s forwards;pointer-events:none}
 #wel.sc-night{--g1:#070b12;--g2:#141c28;--gl:255,217,138}
 .op{position:absolute;inset:0;overflow:hidden}
@@ -888,56 +890,66 @@ let wStage='',wExiting=false,wT=null,opTs=[],rub=0,rubbing=false,rubRAF=0,rubLas
 const opLater=(fn,ms)=>opTs.push(setTimeout(fn,ms));
 const opClear=()=>{opTs.forEach(clearTimeout);opTs=[];cancelAnimationFrame(rubRAF);cancelAnimationFrame(rainRAF)};
 let rainRAF=0;
-/* 雨聲：30 秒無縫循環，手機擋自動播放時改成第一次觸碰再開 */
-let rainAud=null,rainFadeT=0,audArmed=false;
-/* 雨聲音量（2026-12-02 再降 20%）：一般／路燈下轉悶 */
-const RAIN_VOL=.54,RAIN_MUFFLED=.35;
-function rainStart(){
- try{
-  if(!rainAud){rainAud=new Audio('assets/sound/light-rain.mp3');rainAud.loop=true;rainAud.preload='auto';rainAud.volume=0}
-  if(actx&&actx.state==='suspended')actx.resume().catch(()=>{});
-  const pr=rainAud.play();
-  if(pr&&pr.catch)pr.catch(()=>rainArm());
-  clearInterval(rainFadeT);
-  rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.min(RAIN_VOL,rainAud.volume+.03);if(rainAud.volume>=RAIN_VOL)clearInterval(rainFadeT)},100);
- }catch(e){}
-}
-function rainArm(){
- if(audArmed)return;audArmed=true;
- const h=()=>{document.removeEventListener('pointerdown',h);audArmed=false;rainStart()};
- document.addEventListener('pointerdown',h,{once:true});
-}
-/* 雨聲淡出；ms＝淡出要花多久（預設約 1 秒） */
-function rainEnd(ms){
- if(!rainAud)return;clearInterval(rainFadeT);
- const step=Math.max(.004,rainAud.volume/((ms||1000)/90));
- rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.max(0,rainAud.volume-step);if(rainAud.volume<=0){clearInterval(rainFadeT);rainAud.pause()}},90);
-}
-/* 共用音訊環境（叮、雨聲轉悶用），第一次需要時才建立 */
+/* 雨聲：用網頁音訊播放（手機上 Audio 的音量改不動，才會一直很大聲、也停不掉）。
+   30 秒無縫循環 → 濾波（轉悶用）→ 音量 → 喇叭。手機要第一次觸碰後才能出聲。 */
+/* 雨聲音量（2026-12-03 降到前一版的 30%）：一般／路燈下轉悶 */
+const RAIN_VOL=.16,RAIN_MUFFLED=.1;
 let actx=null;
-function ac(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;actx=new A()}if(actx.state==='suspended')actx.resume();return actx}catch(e){return null}}
-
-/* 雨聲轉悶：走進路燈下，高音慢慢壓掉，音量也降一點 */
-let rainSrc=null,rainLP=null;
+function ac(){try{if(!actx){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;actx=new A()}if(actx.state==='suspended')actx.resume().catch(()=>{});return actx}catch(e){return null}}
+let rainBuf=null,rainLoading=null,rainNode=null,rainGain=null,rainLP=null,rainWant=false;
+function rainLoad(){
+ if(!rainLoading)rainLoading=fetch('assets/sound/light-rain.mp3').then(r=>r.arrayBuffer())
+  .then(b=>new Promise((ok,no)=>{const c=ac();if(!c)return no();c.decodeAudioData(b,ok,no)})).then(b=>rainBuf=b).catch(()=>null);
+ return rainLoading;
+}
+function rainRamp(v,sec){if(!rainGain||!actx)return;try{const t=actx.currentTime,g=rainGain.gain;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(v,t+sec)}catch(e){}}
+function rainFilter(hz,sec){if(!rainLP||!actx)return;try{const t=actx.currentTime,f=rainLP.frequency;f.cancelScheduledValues(t);f.setValueAtTime(f.value,t);f.exponentialRampToValueAtTime(hz,t+sec)}catch(e){}}
+let rainLevel=RAIN_VOL,rainHz=16000;
+function rainStart(){
+ rainWant=true;rainLevel=RAIN_VOL;rainHz=16000;
+ const c=ac();if(!c)return;
+ rainLoad();
+ if(c.state!=='running'){soundHint();return}
+ rainPlay();
+}
+function rainPlay(){
+ const c=ac();if(!c||c.state!=='running'||!rainWant)return;
+ if(rainNode){rainRamp(rainLevel,1.5);return}
+ rainLoad().then(buf=>{
+  if(!buf||!rainWant||rainNode)return;
+  try{
+   rainGain=c.createGain();rainGain.gain.value=0;
+   rainLP=c.createBiquadFilter();rainLP.type='lowpass';rainLP.frequency.value=rainHz;rainLP.Q.value=.5;
+   rainNode=c.createBufferSource();rainNode.buffer=buf;rainNode.loop=true;
+   rainNode.connect(rainLP);rainLP.connect(rainGain);rainGain.connect(c.destination);rainNode.start();
+   rainRamp(rainLevel,2.2);
+  }catch(e){}
+ });
+}
+/* 雨聲淡出後停掉；ms＝淡出要花多久（預設約 1 秒） */
+function rainEnd(ms){
+ rainWant=false;if(!rainNode)return;
+ const d=ms||1000,n=rainNode;rainRamp(0,d/1000);rainNode=null;
+ setTimeout(()=>{try{n.stop();n.disconnect()}catch(e){}},d+150);
+}
 /* 離開路燈、走回雨裡：雨聲恢復清楚和原本音量 */
-function rainClear(sec){
- if(!rainAud)return;const dur=sec||1.5;clearInterval(rainFadeT);
- rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.min(RAIN_VOL,rainAud.volume+.01);if(rainAud.volume>=RAIN_VOL)clearInterval(rainFadeT)},90);
- if(rainLP&&actx){try{const t=actx.currentTime,f=rainLP.frequency;f.cancelScheduledValues(t);f.setValueAtTime(f.value,t);f.exponentialRampToValueAtTime(16000,t+dur)}catch(e){}}
+function rainClear(sec){rainLevel=RAIN_VOL;rainHz=16000;rainRamp(RAIN_VOL,sec||1.5);rainFilter(16000,sec||1.5)}
+/* 雨聲轉悶：走進路燈下，高音慢慢壓掉，音量也降一點 */
+function rainMuffle(sec){rainLevel=RAIN_MUFFLED;rainHz=480;rainRamp(RAIN_MUFFLED,sec||1.8);rainFilter(480,sec||1.8)}
+
+/* 「輕觸畫面開啟音效」提醒：音訊還沒解鎖時出現，第一次碰螢幕就開聲音並淡掉 */
+let sndHintEl=null;
+function soundHint(){
+ if(sndHintEl)return;
+ const wel=document.getElementById('wel');if(!wel)return;
+ sndHintEl=document.createElement('div');sndHintEl.className='w-snd';sndHintEl.textContent='🔊 輕觸畫面，開啟音效';
+ wel.appendChild(sndHintEl);requestAnimationFrame(()=>sndHintEl&&sndHintEl.classList.add('on'));
+ const go=()=>{document.removeEventListener('pointerdown',go,true);document.removeEventListener('keydown',go,true);
+  const c=ac();if(c&&c.resume)c.resume().then(rainPlay,()=>{});rainPlay();
+  const el=sndHintEl;if(el){el.classList.remove('on');setTimeout(()=>el.remove(),900)}};
+ document.addEventListener('pointerdown',go,true);document.addEventListener('keydown',go,true);
 }
-function rainMuffle(sec){
- if(!rainAud)return;
- const dur=sec||1.8,c=ac();
- clearInterval(rainFadeT);
- rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.max(RAIN_MUFFLED,rainAud.volume-.02);if(rainAud.volume<=RAIN_MUFFLED)clearInterval(rainFadeT)},90);
- // 音訊環境還沒解鎖（沒碰過螢幕）或用 file:// 直接開檔時，接濾波器會讓雨聲整個變無聲，只降音量就好
- if(!c||(!rainSrc&&(c.state!=='running'||location.protocol==='file:')))return;
- try{
-  if(!rainSrc){rainSrc=c.createMediaElementSource(rainAud);rainLP=c.createBiquadFilter();rainLP.type='lowpass';rainLP.frequency.value=16000;rainLP.Q.value=.5;rainSrc.connect(rainLP);rainLP.connect(c.destination)}
-  const t=c.currentTime,f=rainLP.frequency;
-  f.cancelScheduledValues(t);f.setValueAtTime(f.value,t);f.exponentialRampToValueAtTime(480,t+dur);
- }catch(e){}
-}
+function soundHintClear(){if(sndHintEl){sndHintEl.remove();sndHintEl=null}}
 
 /* 一聲微弱的「叮」。音訊還沒解鎖時，延到第一次碰螢幕再響 */
 function ding(){
@@ -1203,7 +1215,7 @@ function showAct1c(){
 }
 
 function showAct2(){
- wStage='pledge';S.welStep='pledge';save();opClear();o3Stop();rainEnd();
+ wStage='pledge';S.welStep='pledge';save();opClear();o3Stop();rainEnd();soundHintClear();
  $('#wScene').hidden=true;$('#wTxt').hidden=true;$('#wTap').hidden=true;
  const cv=$('#wCv');cv.style.opacity=0;setTimeout(()=>{cv.style.display='none'},950);
  $('#wPanel').innerHTML=`<div class="wcol"><div class="wcard pgin"><div class="wl">${luma()}</div><h2 class="wt">微光宣言</h2><p class="wq">允許停滯，記錄痕跡，微光前行。</p><p class="wp">這裡沒有懲罰，沒有倒數扣血，也沒有打卡壓力。<br>沒做到的日子，就讓它空白著。<br>你只要在這裡就好。</p><label class="wn" for="wName">請問怎麼稱呼你呢？</label><input id="wName" maxlength="12" value="旅人" autocomplete="nickname"><button type="button" class="wb" data-w="go">帶著小苔出發 ➔</button></div></div>`;
