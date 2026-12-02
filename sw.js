@@ -1,4 +1,4 @@
-const C='luma-v15',F=['./','index.html','manifest.json','icon.svg',
+const C='luma-v16',F=['./','index.html','manifest.json','icon.svg',
  'assets/welcome/welcome01.webp','assets/welcome/welcome03.webp','assets/welcome/stone-lit.webp',
  'assets/welcome/forest-path.webp','assets/welcome/cabin-door-ajar.webp','assets/welcome/cabin-door-open.webp',
  'assets/welcome/luma-running-01.webp','assets/welcome/luma-running-02.webp','assets/welcome/luma-hey01.webp','assets/welcome/luma-hey02.webp','assets/sound/light-rain.mp3'];

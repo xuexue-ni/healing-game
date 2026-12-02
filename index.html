@@ -101,7 +101,7 @@ h2{font-size:15px;font-weight:400;color:var(--sub);margin:28px 0 6px}
 #hint small{color:var(--sub);white-space:nowrap}
 .hn{flex:none;width:10px;height:10px;border-radius:50%;background:var(--amber);box-shadow:0 0 10px var(--amber)}
 @keyframes hin{from{opacity:0}}
-#wel{position:fixed;inset:0;z-index:150;overflow:hidden;color:#fff;transition:opacity .9s;outline:none;background:radial-gradient(circle at 50% 108%,rgba(var(--gl),.28),transparent 62%),linear-gradient(var(--g1),var(--g2))}
+#wel{position:fixed;inset:0;z-index:150;overflow:hidden;touch-action:none;overscroll-behavior:none;color:#fff;transition:opacity .9s;outline:none;background:radial-gradient(circle at 50% 108%,rgba(var(--gl),.28),transparent 62%),linear-gradient(var(--g1),var(--g2))}
 #wel.out{opacity:0;pointer-events:none}
 .sc-A{--g1:#06101d;--g2:#10263d;--gl:255,205,110}
 .sc-B{--g1:#04100b;--g2:#0b2418;--gl:255,184,92}
@@ -186,7 +186,7 @@ h2{font-size:15px;font-weight:400;color:var(--sub);margin:28px 0 6px}
 .o3-black{position:absolute;inset:0;background:#000}
 #wTap.on{opacity:1}
 #wCv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;transition:opacity .9s}
-#wPanel{position:absolute;inset:0;display:flex;padding:24px;overflow:auto}
+#wPanel{position:absolute;inset:0;display:flex;padding:24px;overflow:auto;touch-action:pan-y}
 #wPanel:empty{display:none}
 .wcol{width:min(92vw,400px);margin:auto}
 .wcard{background:#fff;color:#2B323B;border-radius:24px;padding:24px 22px 22px;box-shadow:0 18px 50px rgba(0,0,0,.38);text-align:center}
@@ -893,7 +893,7 @@ let rainRAF=0;
 /* 雨聲：用網頁音訊播放（手機上 Audio 的音量改不動，才會一直很大聲、也停不掉）。
    30 秒無縫循環 → 濾波（轉悶用）→ 音量 → 喇叭。手機要第一次觸碰後才能出聲。 */
 /* 雨聲音量（2026-12-03）：手機以前其實一直是最大聲（1），照「降到 30%」設成 .3；路燈下轉悶 */
-const RAIN_VOL=.3,RAIN_MUFFLED=.24;
+const RAIN_VOL=.24,RAIN_MUFFLED=.19;
 let actx=null;
 /* iPhone 開著靜音開關時，網頁音訊會被靜音；設成「播放媒體」或播一段無聲音檔，讓雨聲照樣出來 */
 let silentEl=null;
@@ -1092,19 +1092,22 @@ function showAct1b(){
  opLater(()=>{$('.op-spark').classList.add('on');$('.op-ring').classList.add('on');ding()},1600);
  opSub('好特別的一顆石頭',4600,3400);
  opLater(()=>{wStage='rub'},4200);
- opLater(()=>{if(wStage==='rub'){const t=$('#wTap');t.textContent='按住石頭，輕輕擦一擦';t.classList.add('on')}},9000);
+ opLater(()=>{if(wStage==='rub'){const t=$('#wTap');t.textContent='輕碰點擊這個圓圓的石頭';t.classList.add('on')}},9000);
 }
 function rubTick(now){
  if(!rubbing)return;
  const dt=Math.min(100,now-rubLast);rubLast=now;
- const was=rub;rub=Math.min(1,rub+dt/1400);
+ const was=rub;rub=Math.min(rubTarget,rub+dt/700);
  if(was<.5&&rub>=.5){const t=$('.op-lit');t.style.transition='opacity .18s linear';t.style.opacity=.5;opLater(()=>{t.style.opacity=0},360)} // 擦到 50%：stone-lit 閃現 0.36 秒
  $('.op-pool').style.opacity=rub;
  if(rub>=1)return rubDone();
+ if(rub>=rubTarget){rubbing=false;return}
  rubRAF=requestAnimationFrame(rubTick);
 }
-function rubStart(){if(wStage!=='rub')return;$('#wTap').classList.remove('on');const _r=$('.op-ring');if(_r)_r.classList.remove('on');const _s=$('.op-spark');if(_s)_s.classList.remove('on');rubbing=true;rubLast=performance.now();rubRAF=requestAnimationFrame(rubTick)}
-function rubStop(){rubbing=false;cancelAnimationFrame(rubRAF)}
+function rubStart(){if(wStage!=='rub')return;$('#wTap').classList.remove('on');const _r=$('.op-ring');if(_r)_r.classList.remove('on');const _s=$('.op-spark');if(_s)_s.classList.remove('on');rubTarget=Math.min(1,(rubbing?rubTarget:rub)+.34);if(rubbing)return;rubbing=true;rubLast=performance.now();rubRAF=requestAnimationFrame(rubTick)}
+/* 2026-12-03 改成點三下就好（原本要按住擦，手機上會拖動網頁）：放開手指不用停 */
+let rubTarget=0;
+function rubStop(){}
 function rubDone(){
  if(wStage!=='rub')return;
  wStage='warp';rubbing=false;$('#wTap').classList.remove('on');
