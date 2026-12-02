@@ -893,7 +893,7 @@ let rainRAF=0;
 /* 雨聲：用網頁音訊播放（手機上 Audio 的音量改不動，才會一直很大聲、也停不掉）。
    30 秒無縫循環 → 濾波（轉悶用）→ 音量 → 喇叭。手機要第一次觸碰後才能出聲。 */
 /* 雨聲音量（2026-12-03）：手機以前其實一直是最大聲（1），照「降到 30%」設成 .3；路燈下轉悶 */
-const RAIN_VOL=.3,RAIN_MUFFLED=.2;
+const RAIN_VOL=.3,RAIN_MUFFLED=.24;
 let actx=null;
 /* iPhone 開著靜音開關時，網頁音訊會被靜音；設成「播放媒體」或播一段無聲音檔，讓雨聲照樣出來 */
 let silentEl=null;
@@ -965,7 +965,8 @@ function rainEnd(ms){
 /* 離開路燈、走回雨裡：雨聲恢復清楚和原本音量 */
 function rainClear(sec){rainLevel=RAIN_VOL;rainHz=16000;rainRamp(RAIN_VOL,sec||1.5);rainFilter(16000,sec||1.5)}
 /* 雨聲轉悶：走進路燈下，高音慢慢壓掉，音量也降一點 */
-function rainMuffle(sec){rainLevel=RAIN_MUFFLED;rainHz=480;rainRamp(RAIN_MUFFLED,sec||1.8);rainFilter(480,sec||1.8)}
+// 手機喇叭放不出低音：濾到 1400Hz 就好（480Hz 在手機上會整個聽不到）
+function rainMuffle(sec){rainLevel=RAIN_MUFFLED;rainHz=1400;rainRamp(RAIN_MUFFLED,sec||1.8);rainFilter(1400,sec||1.8)}
 
 /* 「輕觸畫面開啟音效」提醒：音訊還沒解鎖時出現，第一次碰螢幕就開聲音並淡掉 */
 let sndHintEl=null;
