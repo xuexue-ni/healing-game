@@ -897,7 +897,7 @@ function rainStart(){
   const pr=rainAud.play();
   if(pr&&pr.catch)pr.catch(()=>rainArm());
   clearInterval(rainFadeT);
-  rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.min(.85,rainAud.volume+.035);if(rainAud.volume>=.85)clearInterval(rainFadeT)},100);
+  rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.min(.68,rainAud.volume+.03);if(rainAud.volume>=.68)clearInterval(rainFadeT)},100);
  }catch(e){}
 }
 function rainArm(){
@@ -919,7 +919,7 @@ function rainMuffle(sec){
  if(!rainAud)return;
  const dur=sec||1.8,c=ac();
  clearInterval(rainFadeT);
- rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.max(.55,rainAud.volume-.02);if(rainAud.volume<=.55)clearInterval(rainFadeT)},90);
+ rainFadeT=setInterval(()=>{if(!rainAud)return clearInterval(rainFadeT);rainAud.volume=Math.max(.44,rainAud.volume-.02);if(rainAud.volume<=.44)clearInterval(rainFadeT)},90);
  // 音訊環境還沒解鎖（沒碰過螢幕）或用 file:// 直接開檔時，接濾波器會讓雨聲整個變無聲，只降音量就好
  if(!c||(!rainSrc&&(c.state!=='running'||location.protocol==='file:')))return;
  try{
