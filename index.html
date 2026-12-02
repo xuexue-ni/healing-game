@@ -975,10 +975,17 @@ function soundHint(){
  const wel=document.getElementById('wel');if(!wel)return;
  sndHintEl=document.createElement('div');sndHintEl.className='w-snd';sndHintEl.textContent='🔊 輕觸畫面，開啟音效';
  wel.appendChild(sndHintEl);requestAnimationFrame(()=>sndHintEl&&sndHintEl.classList.add('on'));
- const go=()=>{document.removeEventListener('pointerdown',go,true);document.removeEventListener('keydown',go,true);
-  mediaSession();const c=ac();if(c&&c.resume)c.resume().then(rainPlay,()=>{});rainPlay();
-  const el=sndHintEl;if(el){el.classList.remove('on');setTimeout(()=>el.remove(),900)}};
- document.addEventListener('pointerdown',go,true);document.addEventListener('keydown',go,true);
+ // iPhone 只認「手指放開」（touchend／click）才算真的點擊，按下（pointerdown）解不開聲音，所以全部都聽；
+ // 聲音真的開了才收掉提醒，沒開就等下一次點
+ const evs=['pointerdown','pointerup','touchend','click','keydown'];
+ const go=()=>{
+  mediaSession();const c=ac();if(!c)return;
+  try{const b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0)}catch(e){}  // 在點擊當下播一聲空白，iPhone 才會解鎖
+  const ok=()=>{if(c.state!=='running')return;evs.forEach(e=>document.removeEventListener(e,go,true));rainPlay();
+   const el=sndHintEl;if(el){el.classList.remove('on');setTimeout(()=>el.remove(),900)}};
+  if(c.resume)c.resume().then(ok,()=>{});ok();
+ };
+ evs.forEach(e=>document.addEventListener(e,go,true));
 }
 function soundHintClear(){if(sndHintEl){sndHintEl.remove();sndHintEl=null}}
 
